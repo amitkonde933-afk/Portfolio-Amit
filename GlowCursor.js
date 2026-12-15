@@ -236,7 +236,7 @@ void main() {
     float halo = dot(bloom, vec3(0.2126, 0.7152, 0.0722));
     float density = 1.0 - exp(-((energy * 1.1 + gas * 0.8) * uIntensity + halo * 0.25));
     float tone = dot(tint, vec3(0.2126, 0.7152, 0.0722));
-    vec3 ink = tint * min(1.0, 0.5 / max(tone, 0.001)) * mix(0.95, 0.72, smoothstep(0.5, 3.0, energy));
+    vec3 ink = tint * min(1.0, 0.85 / max(tone, 0.001)) * mix(1.0, 0.88, smoothstep(0.5, 3.0, energy));
     ink = mix(ink, vec3(1.0), clamp(heat * heat * 0.05 * uHotspot, 0.0, 0.45));
     density = clamp(density * grain, 0.0, 1.0) * edge;
     outColor = vec4(ink * density, density);
@@ -988,18 +988,21 @@ void main() {
     }
 
     const DARK_COLOR = '#ff2626';
-    const LIGHT_COLOR = '#ffd000';
+    const LIGHT_COLOR = '#ffe600';
+    const LIGHT_SECONDARY = '#ffb800';
     const getThemeOptions = () => {
       const isDark = document.body.classList.contains('dark-mode');
       return {
         theme: isDark ? 'dark' : 'light',
-        color: isDark ? DARK_COLOR : LIGHT_COLOR
+        color: isDark ? DARK_COLOR : LIGHT_COLOR,
+        secondaryColor: isDark ? '' : LIGHT_SECONDARY
       };
     };
 
     const initialTheme = getThemeOptions();
     const instance = createGlowCursor(container, {
       color: initialTheme.color,
+      secondaryColor: initialTheme.secondaryColor,
       intensity: 1.3,
       trailWidth: 3,
       linger: 1.4,
