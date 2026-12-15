@@ -33,6 +33,12 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+
+
+
+
+
+
     const themeToggle = document.getElementById('theme-toggle');
 
     function setTheme(theme) {
@@ -76,6 +82,13 @@ document.addEventListener('DOMContentLoaded', () => {
             setTheme(newTheme);
         });
     }
+
+
+
+
+
+
+
 
     const revealElements =
         document.querySelectorAll('.reveal, .reveal-item');
@@ -133,6 +146,11 @@ document.addEventListener('DOMContentLoaded', () => {
             header.classList.remove('scrolled');
         }
     });
+
+
+
+
+    
 
     const isMobile =
         window.matchMedia("(max-width: 768px)").matches;
