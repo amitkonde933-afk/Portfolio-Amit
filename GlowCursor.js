@@ -987,16 +987,25 @@ void main() {
       document.body.prepend(container);
     }
 
-    const getTheme = () => (document.body.classList.contains('dark-mode') ? 'dark' : 'light');
+    const DARK_COLOR = '#ff2626';
+    const LIGHT_COLOR = '#ffd000';
+    const getThemeOptions = () => {
+      const isDark = document.body.classList.contains('dark-mode');
+      return {
+        theme: isDark ? 'dark' : 'light',
+        color: isDark ? DARK_COLOR : LIGHT_COLOR
+      };
+    };
 
+    const initialTheme = getThemeOptions();
     const instance = createGlowCursor(container, {
-      color: '#5f8bff',
+      color: initialTheme.color,
       intensity: 1.3,
       trailWidth: 3,
       linger: 1.4,
       glow: 1.2,
       clickBurst: true,
-      theme: getTheme(),
+      theme: initialTheme.theme,
       viewportOverlay: true
     });
 
@@ -1006,7 +1015,7 @@ void main() {
     }
 
     const themeObserver = new MutationObserver(() => {
-      instance.update({ theme: getTheme() });
+      instance.update(getThemeOptions());
     });
     themeObserver.observe(document.body, {
       attributes: true,
