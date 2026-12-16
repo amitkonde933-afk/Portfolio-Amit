@@ -1205,8 +1205,12 @@ void main() {
         ${art.art}
       </svg>`;
 
+      const image = /flute/i.test(title)
+        ? 'assets/Flute.jpg'
+        : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
       return {
-        image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+        image,
         text: title,
         description,
         alt: title
