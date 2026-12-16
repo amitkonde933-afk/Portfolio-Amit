@@ -1205,8 +1205,14 @@ void main() {
         ${art.art}
       </svg>`;
 
-      const image = /flute/i.test(title)
-        ? 'assets/Flute.jpg'
+      const customImages = [
+        [/flute/i, 'assets/Flute.jpg'],
+        [/math/i, 'assets/Mathematics.jpg'],
+        [/kabaddi|chess/i, 'assets/KabaddiChess.jpg']
+      ];
+      const matched = customImages.find(([pattern]) => pattern.test(title));
+      const image = matched
+        ? matched[1]
         : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
       return {
