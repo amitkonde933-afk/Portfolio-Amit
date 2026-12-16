@@ -1120,118 +1120,50 @@ void main() {
     };
   }
 
-  const INTEREST_ART = [
+  const INTEREST_ITEMS = [
     {
-      bgA: '#1d1024',
-      bgB: '#3a1426',
-      accent: '#ff4d4d',
-      art: `<circle cx="256" cy="256" r="145" fill="none" stroke="#ff4d4d" stroke-width="14"/>
-            <circle cx="256" cy="256" r="32" fill="#ffd9b8"/>
-            <circle cx="256" cy="156" r="24" fill="#ff4d4d"/>
-            <circle cx="342" cy="206" r="24" fill="#ff4d4d"/>
-            <circle cx="342" cy="306" r="24" fill="#ff4d4d"/>
-            <circle cx="256" cy="356" r="24" fill="#ff4d4d"/>
-            <circle cx="170" cy="306" r="24" fill="#ff4d4d"/>
-            <circle cx="170" cy="206" r="24" fill="#ff4d4d"/>
-            <polygon points="236,228 296,256 236,284" fill="#1d1024"/>`
+      image: 'assets/Movies.jpg',
+      text: 'Watching Movies',
+      description: 'Enjoying a wide range of film genres and analyzing storytelling techniques.',
+      alt: 'Watching Movies'
     },
     {
-      bgA: '#10202b',
-      bgB: '#1c3b45',
-      accent: '#ffd166',
-      art: `<g transform="rotate(-24 256 256)">
-              <rect x="76" y="236" width="360" height="40" rx="20" fill="#ffd166"/>
-              <circle cx="155" cy="256" r="9" fill="#10202b"/>
-              <circle cx="220" cy="256" r="8" fill="#10202b"/>
-              <circle cx="262" cy="256" r="8" fill="#10202b"/>
-              <circle cx="304" cy="256" r="8" fill="#10202b"/>
-              <circle cx="346" cy="256" r="8" fill="#10202b"/>
-              <circle cx="386" cy="256" r="8" fill="#10202b"/>
-            </g>
-            <path d="M168 150 V106 L216 94 V138" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="156" cy="154" r="14" fill="#ffffff"/>
-            <circle cx="204" cy="142" r="14" fill="#ffffff"/>`
+      image: 'assets/Flute.jpg',
+      text: 'Playing Flute',
+      description: 'Practicing and performing on the flute, exploring different musical styles and compositions.',
+      alt: 'Playing Flute'
     },
     {
-      bgA: '#2a1512',
-      bgB: '#4a2118',
-      accent: '#ff8c42',
-      art: `<circle cx="256" cy="274" r="126" fill="#ffffff" fill-opacity="0.14" stroke="#ff8c42" stroke-width="12"/>
-            <path d="M150 264 H362 C356 332 314 374 256 374 C198 374 156 332 150 264 Z" fill="#ff8c42"/>
-            <path d="M210 212 C196 184 226 164 212 136 M256 206 C242 178 272 158 258 130 M302 212 C288 184 318 164 304 136" stroke="#ffd166" stroke-width="10" fill="none" stroke-linecap="round"/>`
+      image: 'assets/Foodie.jpg',
+      text: 'Foody Person',
+      description: 'Exploring different cuisines and cooking techniques, appreciating the art of culinary creation.',
+      alt: 'Foody Person'
     },
     {
-      bgA: '#171728',
-      bgB: '#2a2244',
-      accent: '#7cc4ff',
-      art: `<rect x="144" y="144" width="224" height="224" rx="22" fill="none" stroke="#7cc4ff" stroke-width="12"/>
-            <path d="M256 144 V368 M144 256 H368" stroke="#7cc4ff" stroke-width="6" stroke-opacity="0.4"/>
-            <path d="M212 324 H304 L296 292 C292 276 280 262 278 242 C296 236 310 220 306 202 C302 184 282 174 264 176 L244 166 L240 184 C218 192 204 214 206 236 C208 248 220 254 232 250 L246 244 C244 264 226 278 220 296 Z" fill="#ffd166"/>`
+      image: 'assets/KabaddiChess.jpg',
+      text: 'Playing Kabaddi and Chess',
+      description: 'Engaging in these strategic games to enhance cognitive skills and promote mental agility.',
+      alt: 'Playing Kabaddi and Chess'
     },
     {
-      bgA: '#121f24',
-      bgB: '#1d3740',
-      accent: '#5ce1e6',
-      art: `<path d="M174 168 H338 L244 256 L338 344 H174" stroke="#5ce1e6" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="338" cy="168" r="14" fill="#ffd166"/>
-            <circle cx="338" cy="344" r="14" fill="#ffd166"/>
-            <circle cx="244" cy="256" r="14" fill="#ff5a36"/>`
+      image: 'assets/Mathematics.jpg',
+      text: 'Solving Mathematical Problems and Puzzles',
+      description: 'Enjoying the challenge of tackling complex mathematical problems and logical puzzles.',
+      alt: 'Solving Mathematical Problems and Puzzles'
     },
     {
-      bgA: '#16241b',
-      bgB: '#24402f',
-      accent: '#ff9f43',
-      art: `<circle cx="256" cy="256" r="134" fill="none" stroke="#ff9f43" stroke-width="12"/>
-            <path d="M142 308 L218 206 L276 274 L322 222 L374 308 Z" fill="#ff9f43" fill-opacity="0.9"/>
-            <circle cx="316" cy="176" r="24" fill="#ffd166"/>`
+      image: 'assets/Travel.jpg',
+      text: 'Traveling to Different places',
+      description: 'Travel broadens the mind and exposes us to new cultures, perspectives, and ways of life.',
+      alt: 'Traveling to Different places'
     }
   ];
-
-  function buildInterestItems(section) {
-    const cards = Array.from(section.querySelectorAll('.interest-card'));
-    return cards.map((card, index) => {
-      const title = card.querySelector('h3')?.textContent.trim() || `Interest ${index + 1}`;
-      const description = card.querySelector('p')?.textContent.trim() || '';
-      const art = INTEREST_ART[index % INTEREST_ART.length];
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-        <defs>
-          <radialGradient id="bg${index}" cx="35%" cy="30%" r="80%">
-            <stop offset="0%" stop-color="${art.bgB}"/>
-            <stop offset="100%" stop-color="${art.bgA}"/>
-          </radialGradient>
-        </defs>
-        <rect width="512" height="512" fill="url(#bg${index})"/>
-        <circle cx="256" cy="256" r="200" fill="${art.accent}" fill-opacity="0.08"/>
-        ${art.art}
-      </svg>`;
-
-      const customImages = [
-        [/flute/i, 'assets/Flute.jpg'],
-        [/math/i, 'assets/Mathematics.jpg'],
-        [/kabaddi|chess/i, 'assets/KabaddiChess.jpg'],
-        [/food/i, 'assets/Foodie.jpg'],
-        [/movie/i, 'assets/Movies.jpg'],
-        [/travel/i, 'assets/Travel.jpg']
-      ];
-      const matched = customImages.find(([pattern]) => pattern.test(title));
-      const image = matched
-        ? matched[1]
-        : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
-      return {
-        image,
-        text: title,
-        description,
-        alt: title
-      };
-    });
-  }
 
   function mountInterestsCircularGallery() {
     const interestsSection = document.getElementById('interests');
     if (!interestsSection || interestsSection.querySelector('.circular-gallery')) return;
 
-    const items = buildInterestItems(interestsSection);
+    const items = INTEREST_ITEMS;
     if (!items.length) return;
 
     const wrap = document.createElement('div');
