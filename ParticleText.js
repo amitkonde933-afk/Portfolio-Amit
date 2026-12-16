@@ -1,6 +1,7 @@
 (() => {
   const INHERIT = /^(currentcolor|inherit)$/i;
   const TONES = 12;
+  const GRADS = 8;
   const FADES = 8;
   const HEAT_RANGE = 36;
   const HEAT_DEADZONE = 3;
@@ -51,6 +52,7 @@
       particleSize: options.particleSize ?? 2,
       density: options.density ?? 4,
       color: options.color ?? 'currentColor',
+      secondaryColor: options.secondaryColor ?? '',
       highlightColor: options.highlightColor ?? '#ff5a36',
       highlightMode: options.highlightMode ?? 'motion',
       shape: options.shape ?? 'circle',
@@ -128,7 +130,7 @@
     const bounds = { left: 0, right: 0, top: 0, bottom: 0 };
     const swirl = { x: 0, y: 0, aspect: 1 };
     const scan = { from: 0, to: 0, top: 0, bottom: 0, duration: 1 };
-    const buckets = Array.from({ length: TONES * FADES }, () => []);
+    const buckets = Array.from({ length: FADES * GRADS * TONES }, () => []);
     const pointer = { active: false, x: 0, y: 0, smoothX: 0, smoothY: 0 };
 
     const family = s =>
@@ -154,18 +156,26 @@
       const current = window.getComputedStyle(container).color || '#000000';
       const pick = value => (!value || INHERIT.test(String(value).trim()) ? current : value);
       const base = pick(s.color);
+      const secondary = s.secondaryColor ? pick(s.secondaryColor) : base;
       const highlight = pick(s.highlightColor);
-      const key = `${base}|${highlight}`;
+      const key = `${base}|${secondary}|${highlight}`;
       if (key === colorKey) return;
       colorKey = key;
       const from = toRgb(base);
+      const to = toRgb(secondary);
       accent = toRgb(highlight);
       glowColor = `rgb(${accent.r}, ${accent.g}, ${accent.b})`;
-      palette = Array.from({ length: TONES }, (_, i) => {
-        const t = i / (TONES - 1);
-        const r = Math.round(from.r + (accent.r - from.r) * t);
-        const g = Math.round(from.g + (accent.g - from.g) * t);
-        const b = Math.round(from.b + (accent.b - from.b) * t);
+      palette = Array.from({ length: GRADS * TONES }, (_, idx) => {
+        const gIdx = Math.floor(idx / TONES);
+        const tIdx = idx % TONES;
+        const gt = gIdx / (GRADS - 1);
+        const baseR = from.r + (to.r - from.r) * gt;
+        const baseG = from.g + (to.g - from.g) * gt;
+        const baseB = from.b + (to.b - from.b) * gt;
+        const t = tIdx / (TONES - 1);
+        const r = Math.round(baseR + (accent.r - baseR) * t);
+        const g = Math.round(baseG + (accent.g - baseG) * t);
+        const b = Math.round(baseB + (accent.b - baseB) * t);
         return `rgb(${r}, ${g}, ${b})`;
       });
     };
@@ -427,8 +437,9 @@
             )
           : particle.tone;
         const tone = Math.round(heat * (TONES - 1));
+        const grad = s.secondaryColor ? Math.round(particle.grad * (GRADS - 1)) : 0;
         const fade = Math.round((floor + (1 - floor) * progress) * (FADES - 1));
-        buckets[fade * TONES + tone].push(particle);
+        buckets[(fade * GRADS + grad) * TONES + tone].push(particle);
       }
 
       if (gathering && complete) gathering = false;
@@ -455,12 +466,14 @@
         layerCtx.lineCap = 'round';
         let lit = false;
         for (let fade = 0; fade < FADES; fade++) {
-          for (let tone = 1; tone < TONES; tone++) {
-            const group = buckets[fade * TONES + tone];
-            if (!group.length) continue;
-            layerCtx.globalAlpha = (tone / (TONES - 1)) * fadeAlpha(fade);
-            drawGroup(layerCtx, group, sizeBase, s.shape);
-            lit = true;
+          for (let grad = 0; grad < GRADS; grad++) {
+            for (let tone = 1; tone < TONES; tone++) {
+              const group = buckets[(fade * GRADS + grad) * TONES + tone];
+              if (!group.length) continue;
+              layerCtx.globalAlpha = (tone / (TONES - 1)) * fadeAlpha(fade);
+              drawGroup(layerCtx, group, sizeBase, s.shape);
+              lit = true;
+            }
           }
         }
         layerCtx.globalAlpha = 1;
@@ -475,12 +488,15 @@
 
       for (let fade = 0; fade < FADES; fade++) {
         ctx.globalAlpha = fadeAlpha(fade);
-        for (let tone = 0; tone < TONES; tone++) {
-          const group = buckets[fade * TONES + tone];
-          if (!group.length) continue;
-          if (lines) ctx.strokeStyle = palette[tone];
-          else ctx.fillStyle = palette[tone];
-          drawGroup(ctx, group, sizeBase, s.shape);
+        for (let grad = 0; grad < GRADS; grad++) {
+          for (let tone = 0; tone < TONES; tone++) {
+            const group = buckets[(fade * GRADS + grad) * TONES + tone];
+            if (!group.length) continue;
+            const color = palette[grad * TONES + tone];
+            if (lines) ctx.strokeStyle = color;
+            else ctx.fillStyle = color;
+            drawGroup(ctx, group, sizeBase, s.shape);
+          }
         }
       }
       ctx.globalAlpha = 1;
@@ -615,7 +631,7 @@
         }
       }
 
-      const maxParticles = Math.max(900, Math.min(6000, Math.floor((nextWidth * nextHeight) / 65)));
+      const maxParticles = Math.max(900, Math.min(9000, Math.floor((nextWidth * nextHeight) / 30)));
       const stride = Math.max(1, Math.ceil(targets.length / maxParticles));
       const selected = targets.filter((_, index) => index % stride === 0);
       const intro = introPending && !reducedMotion;
@@ -644,9 +660,14 @@
         bounds.top = bounds.bottom = height / 2;
       }
 
+      const spanX = Math.max(1, bounds.right - bounds.left);
+      const spanY = Math.max(1, bounds.bottom - bounds.top);
+
       particles = selected.map((target, index) => {
         const seed = ((index * 9301 + 49297) % 233280) / 233280;
         const depth = 0.45 + (((index * 233 + 97) % 1000) / 1000) * 0.9;
+        const rawGrad = ((target.x - bounds.left) / spanX + (target.y - bounds.top) / spanY) * 0.5;
+        const grad = clamp((rawGrad - 0.12) / 0.55, 0, 1);
 
         return {
           x: target.x,
@@ -657,6 +678,7 @@
           targetY: target.y,
           weight: target.alpha,
           tone: clamp(target.x / Math.max(1, width) + (seed - 0.5) * 0.35, 0, 1),
+          grad,
           seed,
           depth,
           delay: 0,
@@ -843,16 +865,18 @@
       const isDark = document.body.classList.contains('dark-mode');
       return {
         color: isDark ? '#ffffff' : '#11111b',
-        highlightColor: isDark ? '#ff0000' : '#f2ad05'
+        secondaryColor: isDark ? '#ee0101' : '#f99b16',
+        highlightColor: isDark ? '#ffe600' : '#ee0000'
       };
     };
 
     const initialColors = getColors();
     const instance = createParticleText(wrapper, {
       text,
-      particleSize: 1.7,
-      density: 4,
+      particleSize: 2.5,
+      density: 3,
       color: initialColors.color,
+      secondaryColor: initialColors.secondaryColor,
       highlightColor: initialColors.highlightColor,
       highlightMode: 'motion',
       shape: 'line',
