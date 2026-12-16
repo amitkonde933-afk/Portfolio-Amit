@@ -1209,7 +1209,8 @@ void main() {
         [/flute/i, 'assets/Flute.jpg'],
         [/math/i, 'assets/Mathematics.jpg'],
         [/kabaddi|chess/i, 'assets/KabaddiChess.jpg'],
-        [/food/i, 'assets/Foodie.jpg']
+        [/food/i, 'assets/Foodie.jpg'],
+        [/movie/i, 'assets/Movies.jpg']
       ];
       const matched = customImages.find(([pattern]) => pattern.test(title));
       const image = matched
