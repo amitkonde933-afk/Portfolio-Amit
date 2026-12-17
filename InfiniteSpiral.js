@@ -46,10 +46,37 @@
     stage.className = 'infinite-spiral__stage';
     stage.setAttribute('role', 'list');
     stage.setAttribute('aria-label', 'Infinite spiral gallery');
-    root.appendChild(stage);
+
+    const detail = document.createElement('div');
+    detail.className = 'infinite-spiral__detail';
+    detail.setAttribute('role', 'dialog');
+    detail.setAttribute('aria-hidden', 'true');
+
+    const detailTitle = document.createElement('h3');
+    detailTitle.className = 'infinite-spiral__detail-title';
+
+    const detailDesc = document.createElement('p');
+    detailDesc.className = 'infinite-spiral__detail-desc';
+
+    const detailList = document.createElement('ul');
+    detailList.className = 'infinite-spiral__detail-list';
+
+    detail.append(detailTitle, detailDesc, detailList);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'infinite-spiral__close';
+    closeBtn.setAttribute('data-spiral-close', '');
+    closeBtn.tabIndex = -1;
+    closeBtn.setAttribute('aria-label', 'Close');
+    closeBtn.innerHTML =
+      '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>';
+
+    root.append(stage, detail, closeBtn);
 
     let cardRefs = [];
     let imgRefs = [];
+    let openIndex = -1;
 
     const applyRootStyles = () => {
       const dragEnabled = settings.animationMode === 'drag' || settings.animationMode === 'all';
@@ -70,7 +97,7 @@
 
       normalizedItems.forEach((item, index) => {
         const card = document.createElement(item.href ? 'a' : 'div');
-        card.className = 'infinite-spiral__item';
+        card.className = `infinite-spiral__item${item.title ? ' infinite-spiral__skill-card' : ''}`;
         card.style.width = `${settings.cardWidth}px`;
         card.style.height = `${settings.cardHeight}px`;
         card.style.borderRadius = `${settings.cardRadius}px`;
@@ -82,7 +109,29 @@
           }
         }
         card.setAttribute('role', 'listitem');
-        card.setAttribute('aria-label', item.label ?? item.alt);
+        card.setAttribute('aria-label', item.label ?? item.title ?? item.alt);
+        card.dataset.spiralIndex = String(index);
+        if (!item.href) card.tabIndex = 0;
+
+        if (item.title) {
+          const title = document.createElement('h3');
+          title.className = 'infinite-spiral__skill-title';
+          title.textContent = item.title;
+
+          const desc = document.createElement('p');
+          desc.className = 'infinite-spiral__skill-desc';
+          desc.textContent = item.description ?? '';
+
+          const hint = document.createElement('span');
+          hint.className = 'infinite-spiral__skill-hint';
+          hint.textContent = 'Click to view →';
+
+          card.append(title, desc, hint);
+          stage.appendChild(card);
+          cardRefs.push(card);
+          imgRefs.push(null);
+          return;
+        }
 
         const img = document.createElement('img');
         img.className = 'infinite-spiral__image';
@@ -114,9 +163,14 @@
     let hovered = false;
     let visible = true;
     let dragging = false;
+    let dragActive = false;
     let dragButton = 0;
+    let dragPointerId = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
     let lastPointerY = 0;
     let dragMoved = false;
+    let clickedIndex = -1;
     let frameId = 0;
     let previousTime = performance.now();
     let bounds = root.getBoundingClientRect();
@@ -137,12 +191,42 @@
     );
     intersectionObserver.observe(root);
 
+    const openCard = index => {
+      const item = normalizedItems[index];
+      if (!item) return;
+      openIndex = index;
+      detailTitle.textContent = item.title ?? item.label ?? item.alt ?? '';
+      detailDesc.textContent = item.description ?? '';
+      detailList.replaceChildren();
+      const details = Array.isArray(item.details) ? item.details : [];
+      detailList.hidden = details.length === 0;
+      details.forEach(point => {
+        const li = document.createElement('li');
+        li.textContent = point;
+        detailList.appendChild(li);
+      });
+      detail.setAttribute('aria-hidden', 'false');
+      closeBtn.tabIndex = 0;
+      root.setAttribute('data-open', '');
+      targetProgress = index;
+    };
+
+    const closeCard = () => {
+      if (openIndex < 0) return;
+      openIndex = -1;
+      detail.setAttribute('aria-hidden', 'true');
+      closeBtn.tabIndex = -1;
+      root.removeAttribute('data-open');
+    };
+
+    closeBtn.addEventListener('click', closeCard);
+
     const handleScroll = () => {
       const scrollEnabled = settings.animationMode === 'scroll' || settings.animationMode === 'all';
       const nextScrollY = window.scrollY;
       const scrollDelta = nextScrollY - lastScrollY;
       lastScrollY = nextScrollY;
-      if (!scrollEnabled || !visible || scrollDelta === 0) return;
+      if (!scrollEnabled || !visible || openIndex >= 0 || scrollDelta === 0) return;
       const scrollSpeedMultiplier = Math.max(settings.speed, 0) / 0.55;
       targetProgress += clamp(
         (scrollDelta * scrollSpeedMultiplier) / Math.max(settings.verticalSpacing * 2, 1),
@@ -159,35 +243,77 @@
       hovered = false;
     };
     const onPointerDown = event => {
+      if (event.target.closest('[data-spiral-close]')) return;
+      if (openIndex >= 0) {
+        if (event.button === 0 && !event.target.closest('.infinite-spiral__detail')) {
+          closeCard();
+        }
+        return;
+      }
       const dragEnabled = settings.animationMode === 'drag' || settings.animationMode === 'all';
       if (!dragEnabled || (event.button !== 0 && event.button !== 2)) return;
       dragging = true;
+      dragActive = false;
       dragButton = event.button;
+      dragPointerId = event.pointerId;
+      dragStartX = event.clientX;
+      dragStartY = event.clientY;
       dragMoved = false;
       lastPointerY = event.clientY;
-      targetProgress = progress;
-      root.setPointerCapture(event.pointerId);
-      root.style.cursor = 'grabbing';
+      const cardNode = event.target.closest('.infinite-spiral__item');
+      clickedIndex = cardNode ? Number(cardNode.dataset.spiralIndex) : -1;
     };
     const onPointerMove = event => {
-      if (!dragging) return;
+      if (!dragging || event.pointerId !== dragPointerId) return;
+      if (!dragActive) {
+        if (Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY) <= 6) return;
+        dragActive = true;
+        dragMoved = true;
+        targetProgress = progress;
+        lastPointerY = event.clientY;
+        root.setPointerCapture?.(event.pointerId);
+        root.style.cursor = 'grabbing';
+      }
       const pointerDelta = event.clientY - lastPointerY;
       lastPointerY = event.clientY;
-      if (Math.abs(pointerDelta) > 0.5) dragMoved = true;
       targetProgress -= pointerDelta / Math.max(settings.verticalSpacing, 1);
     };
     const stopDragging = event => {
-      if (!dragging) return;
+      if (!dragging || event.pointerId !== dragPointerId) return;
       const wasRightTap = dragButton === 2 && !dragMoved;
+      const wasLeftTap = dragButton === 0 && !dragMoved;
+      const targetCardIndex = clickedIndex;
       dragging = false;
+      dragActive = false;
+      dragPointerId = null;
+      clickedIndex = -1;
       const dragEnabled = settings.animationMode === 'drag' || settings.animationMode === 'all';
-      if (root.hasPointerCapture(event.pointerId)) {
+      if (root.hasPointerCapture?.(event.pointerId)) {
         root.releasePointerCapture(event.pointerId);
       }
       root.style.cursor = dragEnabled ? 'grab' : 'default';
       if (wasRightTap) {
         const directionMultiplier = settings.direction === 'down' ? -1 : 1;
         targetProgress += directionMultiplier * 1.5;
+      } else if (wasLeftTap && targetCardIndex >= 0) {
+        openCard(targetCardIndex);
+      }
+    };
+    const onDetailClick = () => {
+      if (openIndex >= 0) closeCard();
+    };
+    const onKeyDown = event => {
+      if (event.key === 'Escape' && openIndex >= 0) {
+        event.preventDefault();
+        closeCard();
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === ' ') && openIndex < 0) {
+        const cardNode = event.target.closest('.infinite-spiral__item');
+        if (cardNode && cardNode.dataset.spiralIndex !== undefined) {
+          event.preventDefault();
+          openCard(Number(cardNode.dataset.spiralIndex));
+        }
       }
     };
     const onContextMenu = event => {
@@ -203,11 +329,13 @@
     root.addEventListener('mouseenter', onMouseEnter);
     root.addEventListener('mouseleave', onMouseLeave);
     root.addEventListener('pointerdown', onPointerDown);
-    root.addEventListener('pointermove', onPointerMove);
-    root.addEventListener('pointerup', stopDragging);
-    root.addEventListener('pointercancel', stopDragging);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', stopDragging);
+    window.addEventListener('pointercancel', stopDragging);
     root.addEventListener('contextmenu', onContextMenu);
     root.addEventListener('click', onClickCapture, true);
+    detail.addEventListener('click', onDetailClick);
+    root.addEventListener('keydown', onKeyDown);
 
     const render = time => {
       if (!alive) return;
@@ -216,7 +344,7 @@
 
       if (normalizedItems.length > 0) {
         const autoEnabled = settings.animationMode === 'auto' || settings.animationMode === 'all';
-        const motionPaused = dragging || (settings.pauseOnHover && hovered);
+        const motionPaused = openIndex >= 0 || dragging || (settings.pauseOnHover && hovered);
         const directionMultiplier = settings.direction === 'down' ? -1 : 1;
         const desiredAutoSpeed =
           autoEnabled && visible && !reducedMotion.matches && !motionPaused
@@ -269,6 +397,8 @@
     frameId = requestAnimationFrame(render);
 
     return {
+      open: openCard,
+      close: closeCard,
       update(nextOptions = {}) {
         const itemsChanged = nextOptions.items !== undefined;
         const prevItemsLength = normalizedItems.length;
@@ -276,19 +406,7 @@
         applyRootStyles();
         if (itemsChanged) {
           normalizedItems = normalizeItems(settings.items);
-          if (normalizedItems.length === prevItemsLength) {
-            normalizedItems.forEach((item, index) => {
-              if (imgRefs[index]) {
-                imgRefs[index].src = item.src;
-                imgRefs[index].alt = item.alt;
-              }
-              if (cardRefs[index]) {
-                cardRefs[index].setAttribute('aria-label', item.label ?? item.alt);
-              }
-            });
-          } else {
-            buildCards();
-          }
+          buildCards();
         }
       },
       destroy() {
@@ -300,9 +418,12 @@
         root.removeEventListener('mouseenter', onMouseEnter);
         root.removeEventListener('mouseleave', onMouseLeave);
         root.removeEventListener('pointerdown', onPointerDown);
-        root.removeEventListener('pointermove', onPointerMove);
-        root.removeEventListener('pointerup', stopDragging);
-        root.removeEventListener('pointercancel', stopDragging);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', stopDragging);
+        window.removeEventListener('pointercancel', stopDragging);
+        closeBtn.removeEventListener('click', closeCard);
+        detail.removeEventListener('click', onDetailClick);
+        root.removeEventListener('keydown', onKeyDown);
         root.removeEventListener('contextmenu', onContextMenu);
         root.removeEventListener('click', onClickCapture, true);
         root.remove();
@@ -310,98 +431,60 @@
     };
   }
 
-  const SKILL_CARDS = [
+  const SKILL_ITEMS = [
     {
-      label: 'Web Dev',
-      alt: 'Web Development',
-      glyph: '<path d="M35 38 L22 50 L35 62 M65 38 L78 50 L65 62 M54 32 L46 68" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+      id: 'skill-web-dev',
+      title: 'Web Development',
+      description: 'Proficient in building responsive and interactive web applications using HTML, CSS, and JavaScript.',
+      details: [
+        'Frontend: HTML5, CSS, and JavaScript; Backend: Python and Java.',
+        'Databases: SQL (PostgreSQL, MySQL, Oracle DB) & NoSQL (MongoDB).',
+        'Built Freeperk (student resources directory), Verixa (AI-powered digital trust layer), and Campus Copilot (AI academic form assistant).'
+      ]
     },
     {
-      label: 'HTML5',
-      alt: 'HTML5',
-      glyph: '<path d="M28 24 H72 L67 70 L50 76 L33 70 Z" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linejoin="round"/><path d="M38 38 H62 M39 50 H60 L58 62 L50 65 L42 62" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+      id: 'skill-math',
+      title: 'Mathematics',
+      description: 'Strong foundation in mathematics, including calculus, linear algebra, and statistics.',
+      details: [
+        'Studying BS in Data Science and Applications at IIT Madras (2026–2030).',
+        'Studying Computer Science & Artificial Intelligence at Scaler School of Technology (2026–2030).',
+        'Actively apply calculus, linear algebra, statistics, and logical puzzle solving to CS and AI.'
+      ]
     },
     {
-      label: 'CSS3',
-      alt: 'CSS3',
-      glyph: '<rect x="26" y="24" width="48" height="48" rx="10" stroke="currentColor" stroke-width="4.5" fill="none"/><path d="M38 42 H62 M38 56 H54" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>'
+      id: 'skill-photo',
+      title: 'Photography',
+      description: 'Passionate about capturing moments and telling stories through the lens of a camera.',
+      details: [
+        'Focus on framing, visual storytelling, and capturing moments through the camera lens.'
+      ]
     },
     {
-      label: 'JavaScript',
-      alt: 'JavaScript',
-      glyph: '<rect x="24" y="24" width="52" height="52" rx="10" stroke="currentColor" stroke-width="4.5" fill="none"/><text x="50" y="59" text-anchor="middle" font-family="Space Grotesk, sans-serif" font-size="24" font-weight="700" fill="currentColor">JS</text>'
+      id: 'skill-video',
+      title: 'Video Editing',
+      description: 'Gaining experience in editing and producing high-quality videos for various platforms and purposes.',
+      details: [
+        'Hands-on experience editing and producing video content across different platforms and formats.'
+      ]
     },
     {
-      label: 'Python',
-      alt: 'Python',
-      glyph: '<path d="M36 42 V32 C36 27 41 24 50 24 C59 24 64 27 64 32 V44 C64 49 59 50 50 50 H40 C31 50 26 53 26 60 V68 C26 73 31 76 40 76 H52" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linecap="round"/><circle cx="44" cy="33" r="2.8" fill="currentColor"/><circle cx="56" cy="67" r="2.8" fill="currentColor"/>'
+      id: 'skill-design',
+      title: 'Graphic Design',
+      description: 'Skilled in creating visually appealing designs using tools like Adobe Photoshop and Illustrator.',
+      details: [
+        'Creating visual designs and compositions using Adobe Photoshop and Adobe Illustrator.'
+      ]
     },
     {
-      label: 'Java',
-      alt: 'Java',
-      glyph: '<path d="M32 52 H64 V64 C64 71 58 76 48 76 C38 76 32 71 32 64 Z M64 55 H71 C74 55 76 57 76 60 C76 63 74 65 71 65 H64" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linejoin="round"/><path d="M42 30 C46 35 38 39 42 44 M54 28 C58 33 50 37 54 42" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/>'
-    },
-    {
-      label: 'SQL & NoSQL',
-      alt: 'Databases SQL and NoSQL',
-      glyph: '<ellipse cx="50" cy="32" rx="22" ry="8" stroke="currentColor" stroke-width="4.5" fill="none"/><path d="M28 32 V66 C28 70.4 37.8 74 50 74 C62.2 74 72 70.4 72 66 V32 M28 49 C28 53.4 37.8 57 50 57 C62.2 57 72 53.4 72 49" stroke="currentColor" stroke-width="4.5" fill="none"/>'
-    },
-    {
-      label: 'Math',
-      alt: 'Mathematics',
-      glyph: '<path d="M64 28 H36 L52 50 L36 72 H64" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
-    },
-    {
-      label: 'Photography',
-      alt: 'Photography',
-      glyph: '<rect x="22" y="34" width="56" height="38" rx="8" stroke="currentColor" stroke-width="4.5" fill="none"/><path d="M38 34 L43 26 H57 L62 34" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linejoin="round"/><circle cx="50" cy="53" r="11" stroke="currentColor" stroke-width="4.5" fill="none"/>'
-    },
-    {
-      label: 'Video Edit',
-      alt: 'Video Editing',
-      glyph: '<rect x="22" y="30" width="56" height="40" rx="7" stroke="currentColor" stroke-width="4.5" fill="none"/><polygon points="44,41 62,50 44,59" fill="currentColor"/>'
-    },
-    {
-      label: 'Design',
-      alt: 'Graphic Design',
-      glyph: '<path d="M50 22 L68 52 L58 74 H42 L32 52 Z" stroke="currentColor" stroke-width="4.5" fill="none" stroke-linejoin="round"/><circle cx="50" cy="50" r="4" fill="currentColor"/><path d="M50 22 V46" stroke="currentColor" stroke-width="4"/>'
-    },
-    {
-      label: 'Finance',
-      alt: 'Finance',
-      glyph: '<path d="M24 68 H76 M28 60 L43 44 L54 52 L72 30" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M62 30 H72 V40" stroke="currentColor" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+      id: 'skill-finance',
+      title: 'Finance',
+      description: 'Skilled in analyzing financial markets and making informed investment decisions.',
+      details: [
+        'Analyzing financial markets and evaluating data for informed investment decisions.'
+      ]
     }
   ];
-
-  const makeSkillItems = isDark => {
-    const bg1 = isDark ? '#1e1c2b' : '#ffffff';
-    const bg2 = isDark ? '#14131d' : '#f4efe8';
-    const ink = isDark ? '#f4f4f5' : '#11111b';
-    const accent = isDark ? '#de3310' : '#d98c00';
-
-    return SKILL_CARDS.map((card, index) => {
-      const glyphSvg = card.glyph.replace(/currentColor/g, accent);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 100 100">
-        <defs>
-          <linearGradient id="g${index}" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="${bg1}"/>
-            <stop offset="100%" stop-color="${bg2}"/>
-          </linearGradient>
-        </defs>
-        <rect width="100" height="100" fill="url(#g${index})"/>
-        <circle cx="50" cy="44" r="32" fill="${accent}" fill-opacity="0.1"/>
-        <g transform="translate(0 -6) scale(0.86)" transform-origin="50 50">${glyphSvg}</g>
-        <text x="50" y="88" text-anchor="middle" font-family="Space Grotesk, system-ui, sans-serif" font-size="10.5" font-weight="700" fill="${ink}">${card.label.replace(/&/g, '&amp;')}</text>
-      </svg>`;
-
-      return {
-        id: `skill-${index}`,
-        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-        alt: card.alt,
-        label: card.alt
-      };
-    });
-  };
 
   function mountSkillsInfiniteSpiral() {
     const skillsSection = document.getElementById('skills');
@@ -411,31 +494,21 @@
     wrap.className = 'skills-spiral-wrap reveal-item active';
     skillsSection.appendChild(wrap);
 
-    const isDarkMode = () => document.body.classList.contains('dark-mode');
-
     const instance = createInfiniteSpiral(wrap, {
-      items: makeSkillItems(isDarkMode()),
+      items: SKILL_ITEMS,
       animationMode: 'all',
-      speed: 0.6,
-      radius: 250,
-      cardWidth: 100,
-      cardHeight: 100,
-      verticalSpacing: 58,
+      speed: 0.55,
+      radius: 170,
+      cardWidth: 152,
+      cardHeight: 152,
+      verticalSpacing: 60,
       perspective: 1000,
       cardRadius: 10,
       centerScale: 1.2,
-      edgeBlur: 6,
+      edgeBlur: 2.75,
       cardsPerTurn: 7,
       pauseOnHover: true,
       grayscale: 0.05
-    });
-
-    const themeObserver = new MutationObserver(() => {
-      instance.update({ items: makeSkillItems(isDarkMode()) });
-    });
-    themeObserver.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['class']
     });
 
     window.InfiniteSpiral = { create: createInfiniteSpiral, instance };
